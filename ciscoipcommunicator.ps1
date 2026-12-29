@@ -4,35 +4,45 @@
 # Import Required Modules
 Import-Module ActiveDirectory
 
-# Get current user
-$currentUser = (Get-WmiObject -Class Win32_ComputerSystem | Select-Object -ExpandProperty UserName).Split('\')[-1]
+# Get current user (Get-CimInstance works in Windows PowerShell and PowerShell 7)
+$loggedOnUser = (Get-CimInstance -ClassName Win32_ComputerSystem).UserName
+if (-not $loggedOnUser) {
+    Write-Warning "No logged-on user found. Nothing to do."
+    return
+}
+$currentUser = $loggedOnUser.Split('\')[-1]
 
-# Filter all AD Users by Users that have an IPPhone entry
-$ciscoUsers = Get-ADUser -Filter * -Properties SamAccountName, IPPhone | Where-Object { $_.IPPhone -ne $null }
+# Look up only the current user, instead of downloading every user in AD at each logon
+$filterName = $currentUser.Replace("'", "''")  # names like o'brien need the quote doubled
+$ciscoUser = Get-ADUser -Filter "SamAccountName -eq '$filterName'" -Properties IPPhone
+if (-not $ciscoUser -or -not $ciscoUser.IPPhone) {
+    # No IPPhone entry for this user, so there's nothing to configure
+    return
+}
 
-# Filter Cisco Users by current user and apply regedits
-if ($ciscoUsers | Where-Object {$_.SamAccountName -eq $currentUser}) {
-    # Get the user's IPPhone information
-    $ciscoUser = Get-ADUser -Identity $currentUser -Properties IPPhone
+# The device name must be SEP followed by the 12-character MAC from Call Manager
+if ($ciscoUser.IPPhone -notmatch '^SEP[0-9A-Fa-f]{12}$') {
+    Write-Warning "IPPhone value '$($ciscoUser.IPPhone)' for $currentUser is not SEP followed by a 12-character MAC. Skipping."
+    return
+}
 
-        # Check/create the Main Registry key in WOW6432Node
-        if (!(Test-Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.")) {
-            New-Item -Path "HKLM:\SOFTWARE\WOW6432Node" -Name "Cisco Systems, Inc." -Force
-        }
+$communicatorKey = "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.\Communicator"
+try {
+    # Check/create the Communicator key in WOW6432Node
+    if (!(Test-Path $communicatorKey)) {
+        New-Item -Path $communicatorKey -Force -ErrorAction Stop | Out-Null
+    }
 
-        # Check/create the "Communicator" subkey in WOW6432Node
-        if (!(Test-Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.\Communicator")) {
-            New-Item -Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc." -Name "Communicator" -Force
-        }
-
-        # Set "Communicator" subkeys in WOW6432Node
-        Set-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.\Communicator" -Name "AlternateDeviceName" -Value 1 -Type DWORD -Force
-        Set-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.\Communicator" -Name "AlternateTftp" -Value 1 -Type DWord -Force
-        Set-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.\Communicator" -Name "UseDefaultMAC" -Value 0 -Type DWORD -Force        
-        ### MAC ###
-        Set-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.\Communicator" -Name "HostName" -Value $ciscoUser.IPPhone -Force 
-        ### MAC ###
-        Set-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.\Communicator" -Name "TftpServer1" -Value 0x0101A8C0 -Type DWord -Force
-        Set-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Cisco Systems, Inc.\Communicator" -Name "TftpServer2" -Value 0x0201A8C0 -Type DWord -Force
-
-} else {}
+    # Set "Communicator" values in WOW6432Node
+    Set-ItemProperty -Path $communicatorKey -Name "AlternateDeviceName" -Value 1 -Type DWord -Force -ErrorAction Stop
+    Set-ItemProperty -Path $communicatorKey -Name "AlternateTftp" -Value 1 -Type DWord -Force -ErrorAction Stop
+    Set-ItemProperty -Path $communicatorKey -Name "UseDefaultMAC" -Value 0 -Type DWord -Force -ErrorAction Stop
+    ### MAC ###
+    Set-ItemProperty -Path $communicatorKey -Name "HostName" -Value $ciscoUser.IPPhone -Force -ErrorAction Stop
+    ### MAC ###
+    Set-ItemProperty -Path $communicatorKey -Name "TftpServer1" -Value 0x0101A8C0 -Type DWord -Force -ErrorAction Stop
+    Set-ItemProperty -Path $communicatorKey -Name "TftpServer2" -Value 0x0201A8C0 -Type DWord -Force -ErrorAction Stop
+} catch {
+    # Writing under HKLM needs admin rights or write access to this key
+    Write-Warning "Could not write the Cisco IP Communicator settings for ${currentUser}: $_"
+}
