@@ -1,7 +1,7 @@
 # Cisco IP Communicator
 Powershell Script to dynamically configure the Cisco IP Communicator software using the IPPhone field in Active Directory
 
-I've worked in an environment that uses the Cisco IP Communicator softphone in a non-persistent virtual desktop environment and this was my solution to persist the configuration. Typically, on a physical machine or a standard virtual desktop, a user's MAC address would not change on a reboot and the neccessary settings the softphone needs to run would remain working without issue. However, in a non-persistent desktop environment the MAC address changes on logoff or reboot and would forget the TFTP settings to pull the correct config from Cisco's Call Manager. This script ensures the MAC registered to the user in Call Manager (provided you list it in the user's AD Profile - see below) and TFTP fields are set on logon regardless of the machine's actual MAC address.
+I've worked in an environment that uses the Cisco IP Communicator softphone in a non-persistent virtual desktop environment and this was my solution to persist the configuration. Typically, on a physical machine or a standard virtual desktop, a user's MAC address would not change on a reboot and the necessary settings the softphone needs to run would remain working without issue. However, in a non-persistent desktop environment the MAC address changes on logoff or reboot and would forget the TFTP settings to pull the correct config from Cisco's Call Manager. This script ensures the MAC registered to the user in Call Manager (provided you list it in the user's AD Profile - see below) and TFTP fields are set on logon regardless of the machine's actual MAC address.
 
 This script runs on an AD joined Windows Machine using a Group Policy Object. Store the script in a location the machine you plan to run it on has permission to. (ex.: \\domain\sysvol\scripts)
 Reference the script in the GPO under: User Configuration > Policies > Windows Settings > Scripts (Logon/Logoff) > Logon under the Powershell Script Tab.
@@ -31,3 +31,7 @@ Be sure to modify the script with your internal TFTP entries in HEX format:
 
 
 
+
+## License
+
+Copyright (C) 2025 [Richamillion](https://github.com/Richamillion). Licensed under the [GNU General Public License v3.0](LICENSE): you can use, share and change it, as long as you keep this credit and share your changes under the same license.
