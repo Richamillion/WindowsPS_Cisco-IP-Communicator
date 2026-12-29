@@ -1,3 +1,6 @@
+# WindowsPS_Cisco-IP-Communicator - Copyright (C) 2025 Richamillion (https://github.com/Richamillion)
+# Licensed under the GNU General Public License v3.0. Keep this notice when you share or change this file.
+
 # Import Required Modules
 Import-Module ActiveDirectory
 
